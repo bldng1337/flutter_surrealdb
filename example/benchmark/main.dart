@@ -1,7 +1,9 @@
 // ignore_for_file: avoid_print
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cbor/cbor.dart';
+import 'package:flutter_surrealdb/cbor_fast.dart';
 import 'package:flutter_surrealdb/flutter_surrealdb.dart';
 import 'package:flutter_surrealdb/utils.dart';
 
@@ -107,6 +109,21 @@ Future<void> runSerializationSuite(BenchReport report,
   await bench('roundtrip_1k', () async {
     decodeDBData(cbor.decode(cbor.encode(encodeDBData(records1k))));
   }, opsPerSample: 1000);
+  // Fast single-pass codec (what RustEngine.execute uses now).
+  final typed1k = Uint8List.fromList(bytes1k);
+  final typed10k = Uint8List.fromList(bytes10k);
+  await bench('fast_encode_1k', () async {
+    fastEncodeDBData(records1k);
+  }, opsPerSample: 1000);
+  await bench('fast_encode_10k', () async {
+    fastEncodeDBData(records10k);
+  }, opsPerSample: 10000);
+  await bench('fast_decode_1k', () async {
+    decodeDBDataFast(typed1k);
+  }, opsPerSample: 1000);
+  await bench('fast_decode_10k', () async {
+    decodeDBDataFast(typed10k);
+  }, opsPerSample: 10000);
 }
 
 // ---------------------------------------------------------------------------

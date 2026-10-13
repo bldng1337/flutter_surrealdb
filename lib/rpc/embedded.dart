@@ -1,13 +1,19 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:cbor/cbor.dart';
+import 'package:flutter_surrealdb/cbor_fast.dart';
 import 'package:flutter_surrealdb/data/notification.dart';
 import 'package:flutter_surrealdb/flutter_surrealdb.dart';
 import 'package:flutter_surrealdb/src/rust/api/engine.dart';
 import 'package:flutter_surrealdb/rpc/engine.dart';
 import 'package:flutter_surrealdb/utils.dart';
 import 'package:uuid/uuid_value.dart';
+
+/// Responses above this size are decoded on a helper isolate: even with the
+/// fast decoder they take long enough to visibly jank animations.
+const _isolateDecodeThreshold = 128 * 1024;
 
 class RustEngine with RPCEngine {
   late final SurrealFlutterEngine _engine;
@@ -29,8 +35,8 @@ class RustEngine with RPCEngine {
           (n) => controller.add(Notification(
             id: UuidValue.fromByteList(n.id),
             action: n.action,
-            record: _asRecord(decodeDBDataBytes(n.record)),
-            result: decodeDBDataBytes(n.result),
+            record: _asRecord(decodeDBDataBytesFast(n.record)),
+            result: decodeDBDataBytesFast(n.result),
           )),
           onError: controller.addError,
           onDone: controller.close,
@@ -45,13 +51,17 @@ class RustEngine with RPCEngine {
       {UuidValue? session, UuidValue? txn}) async {
     final res = await _engine.execute(
       method: method,
-      params: cbor.encode(
-        encodeDBData(params),
-      ),
+      params: fastEncodeDBData(params) ?? cbor.encode(encodeDBData(params)),
       session: session?.toBytes(),
       txn: txn?.toBytes(),
     );
-    return decodeDBData(cbor.decode(res));
+    if (res.length <= _isolateDecodeThreshold) {
+      return decodeDBDataFast(res);
+    }
+    // Large results decode off the UI isolate; the raw bytes transfer cheaply
+    // and every decoded type (primitives, lists, maps, DateTime, Duration,
+    // DBRecord, Uint8List) is isolate-sendable.
+    return Isolate.run(() => decodeDBDataFast(res));
   }
 
   @override
