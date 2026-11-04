@@ -652,6 +652,7 @@ fn wire__crate__api__init_app_impl(
 const _: fn() = || {
     {
         let Config = None::<crate::api::engine::Config>.unwrap();
+        let _: bool = Config.database_definition;
         let _: bool = Config.users;
         let _: bool = Config.accesses;
         let _: bool = Config.params;
@@ -810,6 +811,7 @@ impl SseDecode for crate::api::options::CapabilitiesConfig {
 impl SseDecode for crate::api::engine::Config {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_databaseDefinition = <bool>::sse_decode(deserializer);
         let mut var_users = <bool>::sse_decode(deserializer);
         let mut var_accesses = <bool>::sse_decode(deserializer);
         let mut var_params = <bool>::sse_decode(deserializer);
@@ -824,6 +826,7 @@ impl SseDecode for crate::api::engine::Config {
         let mut var_records = <bool>::sse_decode(deserializer);
         let mut var_sequences = <bool>::sse_decode(deserializer);
         return crate::api::engine::Config {
+            database_definition: var_databaseDefinition,
             users: var_users,
             accesses: var_accesses,
             params: var_params,
@@ -930,15 +933,19 @@ impl SseDecode for crate::api::engine::Method {
             24 => crate::api::engine::Method::Query,
             25 => crate::api::engine::Method::Gql,
             26 => crate::api::engine::Method::Graphql,
-            27 => crate::api::engine::Method::Relate,
-            28 => crate::api::engine::Method::Run,
-            29 => crate::api::engine::Method::InsertRelation,
-            30 => crate::api::engine::Method::Attach,
-            31 => crate::api::engine::Method::Sessions,
-            32 => crate::api::engine::Method::Detach,
-            33 => crate::api::engine::Method::Begin,
-            34 => crate::api::engine::Method::Commit,
-            35 => crate::api::engine::Method::Cancel,
+            27 => crate::api::engine::Method::Pgsql,
+            28 => crate::api::engine::Method::Mysql,
+            29 => crate::api::engine::Method::Relate,
+            30 => crate::api::engine::Method::Run,
+            31 => crate::api::engine::Method::InsertRelation,
+            32 => crate::api::engine::Method::Attach,
+            33 => crate::api::engine::Method::Sessions,
+            34 => crate::api::engine::Method::Detach,
+            35 => crate::api::engine::Method::Begin,
+            36 => crate::api::engine::Method::Commit,
+            37 => crate::api::engine::Method::Cancel,
+            38 => crate::api::engine::Method::QueryStream,
+            39 => crate::api::engine::Method::QueryCancel,
             _ => unreachable!("Invalid variant for Method: {}", inner),
         };
     }
@@ -1054,10 +1061,12 @@ impl SseDecode for crate::api::options::Options {
         let mut var_transactionTimeout = <Option<u32>>::sse_decode(deserializer);
         let mut var_capabilities =
             <Option<crate::api::options::CapabilitiesConfig>>::sse_decode(deserializer);
+        let mut var_experimentalUpgradeFrom3X = <Option<bool>>::sse_decode(deserializer);
         return crate::api::options::Options {
             query_timeout: var_queryTimeout,
             transaction_timeout: var_transactionTimeout,
             capabilities: var_capabilities,
+            experimental_upgrade_from_3x: var_experimentalUpgradeFrom3X,
         };
     }
 }
@@ -1330,6 +1339,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::options::CapabilitiesConfig>
 impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::engine::Config> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.0.database_definition.into_into_dart().into_dart(),
             self.0.users.into_into_dart().into_dart(),
             self.0.accesses.into_into_dart().into_dart(),
             self.0.params.into_into_dart().into_dart(),
@@ -1429,15 +1439,19 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::engine::Method> {
             crate::api::engine::Method::Query => 24.into_dart(),
             crate::api::engine::Method::Gql => 25.into_dart(),
             crate::api::engine::Method::Graphql => 26.into_dart(),
-            crate::api::engine::Method::Relate => 27.into_dart(),
-            crate::api::engine::Method::Run => 28.into_dart(),
-            crate::api::engine::Method::InsertRelation => 29.into_dart(),
-            crate::api::engine::Method::Attach => 30.into_dart(),
-            crate::api::engine::Method::Sessions => 31.into_dart(),
-            crate::api::engine::Method::Detach => 32.into_dart(),
-            crate::api::engine::Method::Begin => 33.into_dart(),
-            crate::api::engine::Method::Commit => 34.into_dart(),
-            crate::api::engine::Method::Cancel => 35.into_dart(),
+            crate::api::engine::Method::Pgsql => 27.into_dart(),
+            crate::api::engine::Method::Mysql => 28.into_dart(),
+            crate::api::engine::Method::Relate => 29.into_dart(),
+            crate::api::engine::Method::Run => 30.into_dart(),
+            crate::api::engine::Method::InsertRelation => 31.into_dart(),
+            crate::api::engine::Method::Attach => 32.into_dart(),
+            crate::api::engine::Method::Sessions => 33.into_dart(),
+            crate::api::engine::Method::Detach => 34.into_dart(),
+            crate::api::engine::Method::Begin => 35.into_dart(),
+            crate::api::engine::Method::Commit => 36.into_dart(),
+            crate::api::engine::Method::Cancel => 37.into_dart(),
+            crate::api::engine::Method::QueryStream => 38.into_dart(),
+            crate::api::engine::Method::QueryCancel => 39.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -1460,6 +1474,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::options::Options {
             self.query_timeout.into_into_dart().into_dart(),
             self.transaction_timeout.into_into_dart().into_dart(),
             self.capabilities.into_into_dart().into_dart(),
+            self.experimental_upgrade_from_3x
+                .into_into_dart()
+                .into_dart(),
         ]
         .into_dart()
     }
@@ -1678,6 +1695,7 @@ impl SseEncode for crate::api::options::CapabilitiesConfig {
 impl SseEncode for crate::api::engine::Config {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.database_definition, serializer);
         <bool>::sse_encode(self.users, serializer);
         <bool>::sse_encode(self.accesses, serializer);
         <bool>::sse_encode(self.params, serializer);
@@ -1770,15 +1788,19 @@ impl SseEncode for crate::api::engine::Method {
                 crate::api::engine::Method::Query => 24,
                 crate::api::engine::Method::Gql => 25,
                 crate::api::engine::Method::Graphql => 26,
-                crate::api::engine::Method::Relate => 27,
-                crate::api::engine::Method::Run => 28,
-                crate::api::engine::Method::InsertRelation => 29,
-                crate::api::engine::Method::Attach => 30,
-                crate::api::engine::Method::Sessions => 31,
-                crate::api::engine::Method::Detach => 32,
-                crate::api::engine::Method::Begin => 33,
-                crate::api::engine::Method::Commit => 34,
-                crate::api::engine::Method::Cancel => 35,
+                crate::api::engine::Method::Pgsql => 27,
+                crate::api::engine::Method::Mysql => 28,
+                crate::api::engine::Method::Relate => 29,
+                crate::api::engine::Method::Run => 30,
+                crate::api::engine::Method::InsertRelation => 31,
+                crate::api::engine::Method::Attach => 32,
+                crate::api::engine::Method::Sessions => 33,
+                crate::api::engine::Method::Detach => 34,
+                crate::api::engine::Method::Begin => 35,
+                crate::api::engine::Method::Commit => 36,
+                crate::api::engine::Method::Cancel => 37,
+                crate::api::engine::Method::QueryStream => 38,
+                crate::api::engine::Method::QueryCancel => 39,
                 _ => {
                     unimplemented!("");
                 }
@@ -1887,6 +1909,7 @@ impl SseEncode for crate::api::options::Options {
             self.capabilities,
             serializer,
         );
+        <Option<bool>>::sse_encode(self.experimental_upgrade_from_3x, serializer);
     }
 }
 

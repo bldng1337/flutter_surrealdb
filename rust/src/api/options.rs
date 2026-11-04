@@ -10,6 +10,12 @@ pub struct Options {
     /// Transaction timeout in milliseconds.
     pub transaction_timeout: Option<u32>,
     pub capabilities: Option<CapabilitiesConfig>,
+    /// Opts in to SurrealDB 4.0's experimental in-place upgrade of a
+    /// SurrealKV datastore written by a 3.x release. Without this a 3.x
+    /// datastore is refused with an upgrade-required error; with it the first
+    /// 4.0 open converts the files one-way (a 3.x release cannot open them
+    /// afterwards), so consumers should export/back up first.
+    pub experimental_upgrade_from_3x: Option<bool>,
 }
 
 #[derive(Deserialize, Clone, PartialEq)]

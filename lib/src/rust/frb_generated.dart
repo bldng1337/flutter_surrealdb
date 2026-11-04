@@ -603,22 +603,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Config dco_decode_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 14)
+      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
     return Config(
-      users: dco_decode_bool(arr[0]),
-      accesses: dco_decode_bool(arr[1]),
-      params: dco_decode_bool(arr[2]),
-      functions: dco_decode_bool(arr[3]),
-      analyzers: dco_decode_bool(arr[4]),
-      apis: dco_decode_bool(arr[5]),
-      buckets: dco_decode_bool(arr[6]),
-      modules: dco_decode_bool(arr[7]),
-      configs: dco_decode_bool(arr[8]),
-      tables: dco_decode_table_config(arr[9]),
-      versions: dco_decode_bool(arr[10]),
-      records: dco_decode_bool(arr[11]),
-      sequences: dco_decode_bool(arr[12]),
+      databaseDefinition: dco_decode_bool(arr[0]),
+      users: dco_decode_bool(arr[1]),
+      accesses: dco_decode_bool(arr[2]),
+      params: dco_decode_bool(arr[3]),
+      functions: dco_decode_bool(arr[4]),
+      analyzers: dco_decode_bool(arr[5]),
+      apis: dco_decode_bool(arr[6]),
+      buckets: dco_decode_bool(arr[7]),
+      modules: dco_decode_bool(arr[8]),
+      configs: dco_decode_bool(arr[9]),
+      tables: dco_decode_table_config(arr[10]),
+      versions: dco_decode_bool(arr[11]),
+      records: dco_decode_bool(arr[12]),
+      sequences: dco_decode_bool(arr[13]),
     );
   }
 
@@ -736,12 +737,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Options dco_decode_options(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return Options(
       queryTimeout: dco_decode_opt_box_autoadd_u_32(arr[0]),
       transactionTimeout: dco_decode_opt_box_autoadd_u_32(arr[1]),
       capabilities: dco_decode_opt_box_autoadd_capabilities_config(arr[2]),
+      experimentalUpgradeFrom3X: dco_decode_opt_box_autoadd_bool(arr[3]),
     );
   }
 
@@ -987,6 +989,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   Config sse_decode_config(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_databaseDefinition = sse_decode_bool(deserializer);
     var var_users = sse_decode_bool(deserializer);
     var var_accesses = sse_decode_bool(deserializer);
     var var_params = sse_decode_bool(deserializer);
@@ -1001,6 +1004,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_records = sse_decode_bool(deserializer);
     var var_sequences = sse_decode_bool(deserializer);
     return Config(
+        databaseDefinition: var_databaseDefinition,
         users: var_users,
         accesses: var_accesses,
         params: var_params,
@@ -1181,10 +1185,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_transactionTimeout = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_capabilities =
         sse_decode_opt_box_autoadd_capabilities_config(deserializer);
+    var var_experimentalUpgradeFrom3X =
+        sse_decode_opt_box_autoadd_bool(deserializer);
     return Options(
         queryTimeout: var_queryTimeout,
         transactionTimeout: var_transactionTimeout,
-        capabilities: var_capabilities);
+        capabilities: var_capabilities,
+        experimentalUpgradeFrom3X: var_experimentalUpgradeFrom3X);
   }
 
   @protected
@@ -1434,6 +1441,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_config(Config self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.databaseDefinition, serializer);
     sse_encode_bool(self.users, serializer);
     sse_encode_bool(self.accesses, serializer);
     sse_encode_bool(self.params, serializer);
@@ -1607,6 +1615,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_32(self.transactionTimeout, serializer);
     sse_encode_opt_box_autoadd_capabilities_config(
         self.capabilities, serializer);
+    sse_encode_opt_box_autoadd_bool(self.experimentalUpgradeFrom3X, serializer);
   }
 
   @protected

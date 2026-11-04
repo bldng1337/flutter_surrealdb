@@ -8,18 +8,17 @@ use flutter_rust_bridge::frb;
 use lazy_static::lazy_static;
 
 use surrealdb_core::dbs::Session;
-use surrealdb_core::kvs::{Datastore, QueryRequest, QuerySource};
+use surrealdb_core::kvs::{Datastore, QueryRequest, QuerySource, Transaction};
 use surrealdb_core::rpc::RpcProtocol;
 use surrealdb_core::rpc::types_error_from_anyhow;
-use surrealdb_datastore::Transaction;
 use surrealdb_kvs::TransactionType;
 use surrealdb_rpc::args::extract_args;
 use surrealdb_rpc::capabilities::ExperimentalTarget;
 use surrealdb_rpc::{DbResult, Method};
-use surrealdb_sql::{
-    Ast, Data, Expr, Function, FunctionCall, Literal, Model, Output, RelateStatement, TableName,
-    UpdateStatement,
-};
+use surrealdb_expr::expr::statements::{RelateStatement, UpdateStatement};
+use surrealdb_expr::expr::{Data, Expr, ExtPrefix, Function, FunctionCall, Literal, Model, Output};
+use surrealdb_expr::parser::Query as Ast;
+use surrealdb_expr::val::TableName;
 use surrealdb_types::{
     Array, HashMap, NotAllowedError, Notification, RecordIdKey, ValidationError, Value,
 };
@@ -240,10 +239,15 @@ impl RpcProtocol for SurrealFlutterConnection {
     /// it by naming the id on their call; it stays open (and holds its write
     /// set) until `commit` or `cancel` names the id, or the owning session is
     /// detached, reset or deleted.
+    ///
+    /// The 4.0 protocol's optional `params` (a read-only snapshot request)
+    /// is not honoured here: this bridge always opens a write transaction,
+    /// as it did on 3.x.
     async fn begin(
         &self,
         txn: Option<Uuid>,
         session_id: Uuid,
+        _params: Array,
     ) -> Result<DbResult, surrealdb_types::Error> {
         if txn.is_some() {
             return Err(surrealdb_types::Error::validation(
@@ -315,13 +319,14 @@ impl RpcProtocol for SurrealFlutterConnection {
     // Statement methods that must honor a transaction
     // ------------------------------
 
-    // SurrealDB 3.3.0's own RPC handlers for `update`, `patch`, `relate` and
-    // `run` take the transaction argument but ignore it: they execute through
-    // `Datastore::process`, which runs outside every client-managed
-    // transaction, so a statement sent inside an explicit transaction would
-    // silently escape it (while `query`, `select`, `create`, ... honor it).
-    // The overrides below repeat the upstream handlers statement-for-statement
-    // and route through `Datastore::run` with the transaction attached.
+    // SurrealDB 4.0.0's own RPC handlers for `update`, `patch`, `relate` and
+    // `run` take the transaction argument but ignore it (unchanged from
+    // 3.3.0): they execute through `Datastore::process`, which runs outside
+    // every client-managed transaction, so a statement sent inside an
+    // explicit transaction would silently escape it (while `query`,
+    // `select`, `create`, ... honor it). The overrides below repeat the
+    // upstream handlers statement-for-statement and route through
+    // `Datastore::run` with the transaction attached.
 
     async fn update(
         &self,
@@ -473,7 +478,9 @@ impl RpcProtocol for SurrealFlutterConnection {
         let segments = name.split("::").collect::<Vec<&str>>();
         let name = match segments.first() {
             Some(&"fn") => Function::Custom(segments[1..].join("::")),
-            Some(&"mod") => {
+            // 4.0 renames Surrealism modules to extensions: `ext::` is the
+            // spelling and `mod::` the deprecated alias.
+            Some(&prefix @ ("ext" | "mod")) => {
                 if !self
                     .kvs()
                     .get_capabilities()
@@ -491,7 +498,12 @@ impl RpcProtocol for SurrealFlutterConnection {
                 } else {
                     None
                 };
-                Function::Module(name, sub)
+                let prefix = if prefix == "mod" {
+                    ExtPrefix::Mod
+                } else {
+                    ExtPrefix::Ext
+                };
+                Function::Module(name, sub, prefix)
             }
             Some(&"silo") => {
                 if !self

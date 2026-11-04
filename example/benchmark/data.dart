@@ -53,11 +53,6 @@ List<Backend> pickBackends(List<String> wanted) {
       case 'surrealkv':
         final dir = 'bench_data/surrealkv-$stamp';
         backends.add(Backend('surrealkv', 'surrealkv://$dir', dir));
-      case 'rocksdb':
-        if (Platform.isWindows || Platform.isLinux) {
-          final dir = 'bench_data/rocksdb-$stamp';
-          backends.add(Backend('rocksdb', 'rocksdb://$dir', dir));
-        }
       case 'indxdb':
         backends.add(Backend('indxdb', 'indxdb://bench', ''));
       default:

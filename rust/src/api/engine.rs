@@ -48,6 +48,7 @@ pub struct SurrealFlutterEngine {
 
 #[frb(mirror(Config))]
 pub struct _Config {
+    pub database_definition: bool,
     pub users: bool,
     pub accesses: bool,
     pub params: bool,
@@ -105,6 +106,8 @@ pub enum _Method {
     Query,
     Gql,
     Graphql,
+    Pgsql,
+    Mysql,
     Relate,
     Run,
     InsertRelation,
@@ -114,6 +117,8 @@ pub enum _Method {
     Begin,
     Commit,
     Cancel,
+    QueryStream,
+    QueryCancel,
 }
 
 #[derive(Clone)]
@@ -167,7 +172,16 @@ impl SurrealFlutterEngine {
         let params = cbor::decode(&params, 128)?;
         let client_session = session.map(|s| Uuid::from_slice(&s)).transpose()?;
         let session_id = client_session.unwrap_or(self.default_session);
-        let params = params.into_array()?;
+        // 4.0 dropped Value::into_array; the params envelope is always an
+        // array (it becomes the call's argument list).
+        let params = match params {
+            Value::Array(params) => params,
+            unexpected => {
+                return Err(anyhow!(
+                    "expected params to be an array, got {unexpected:?}"
+                ))
+            }
+        };
         let txn = txn.map(|t| Uuid::from_slice(&t)).transpose()?;
 
         // Concurrent statements on one datastore race their write
@@ -204,11 +218,12 @@ impl SurrealFlutterEngine {
                     }
                     tokio::time::sleep(CONFLICT_RETRY_BACKOFF * attempt).await;
                 }
-                // SurrealDB 3.x requires a table to exist before SELECT/LIVE can
-                // run against it, so a table that was never written to or defined
-                // fails with NotFoundError::Table. Normalize this at the bridge so
-                // a table that simply doesn't exist yet behaves like an empty
-                // table, matching the pre-3.x behaviour of this engine.
+                // SurrealDB (3.x and 4.x alike) requires a table to exist
+                // before SELECT/LIVE can run against it, so a table that was
+                // never written to or defined fails with NotFoundError::Table.
+                // Normalize this at the bridge so a table that simply doesn't
+                // exist yet behaves like an empty table, matching the pre-3.x
+                // behaviour of this engine.
                 Err(err) if is_missing_table(&err) => {
                     break missing_table_fallback(
                         engine,
@@ -503,6 +518,12 @@ async fn build_connection(
         );
         builder =
             builder.with_query_timeout(opts.query_timeout.map(|t| Duration::from_millis(t.into())));
+        if opts.experimental_upgrade_from_3x.unwrap_or(false) {
+            builder = builder.with_config(
+                surrealdb_cnf::ConfigMap::empty()
+                    .with_key_value("experimental_upgrade_from_3x", "true"),
+            );
+        }
     }
 
     let kvs = builder.build_with_path(endpoint).await?;

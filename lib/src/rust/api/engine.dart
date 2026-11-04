@@ -11,7 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_connection`, `conn`, `create_missing_table`, `escape_surreal_ident`, `is_missing_table`, `missing_table_fallback`, `release`, `retry`
+// These functions are ignored because they are not marked as `pub`: `build_connection`, `conn`, `create_missing_table`, `escape_surreal_ident`, `is_missing_table`, `is_transaction_conflict`, `missing_table_fallback`, `release`, `retry`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `drop`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SurrealFlutterEngine>>
@@ -72,6 +72,7 @@ enum Action {
 }
 
 class Config {
+  final bool databaseDefinition;
   final bool users;
   final bool accesses;
   final bool params;
@@ -87,6 +88,7 @@ class Config {
   final bool sequences;
 
   const Config({
+    required this.databaseDefinition,
     required this.users,
     required this.accesses,
     required this.params,
@@ -104,6 +106,7 @@ class Config {
 
   @override
   int get hashCode =>
+      databaseDefinition.hashCode ^
       users.hashCode ^
       accesses.hashCode ^
       params.hashCode ^
@@ -123,6 +126,7 @@ class Config {
       identical(this, other) ||
       other is Config &&
           runtimeType == other.runtimeType &&
+          databaseDefinition == other.databaseDefinition &&
           users == other.users &&
           accesses == other.accesses &&
           params == other.params &&
@@ -212,6 +216,8 @@ enum Method {
   query,
   gql,
   graphql,
+  pgsql,
+  mysql,
   relate,
   run,
   insertRelation,
@@ -221,6 +227,8 @@ enum Method {
   begin,
   commit,
   cancel,
+  queryStream,
+  queryCancel,
   ;
 }
 

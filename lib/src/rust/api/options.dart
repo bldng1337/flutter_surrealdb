@@ -36,17 +36,21 @@ class Options {
   final int? transactionTimeout;
   final CapabilitiesConfig? capabilities;
 
+  final bool? experimentalUpgradeFrom3X;
+
   const Options({
     this.queryTimeout,
     this.transactionTimeout,
     this.capabilities,
+    this.experimentalUpgradeFrom3X,
   });
 
   @override
   int get hashCode =>
       queryTimeout.hashCode ^
       transactionTimeout.hashCode ^
-      capabilities.hashCode;
+      capabilities.hashCode ^
+      experimentalUpgradeFrom3X.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -55,7 +59,8 @@ class Options {
           runtimeType == other.runtimeType &&
           queryTimeout == other.queryTimeout &&
           transactionTimeout == other.transactionTimeout &&
-          capabilities == other.capabilities;
+          capabilities == other.capabilities &&
+          experimentalUpgradeFrom3X == other.experimentalUpgradeFrom3X;
 }
 
 @freezed

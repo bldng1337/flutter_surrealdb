@@ -16,7 +16,7 @@ const String idxTable = 'bench_idx';
 class Options {
   int samples = 30;
   List<int> sizes = [100, 1000, 10000];
-  List<String> backends = ['mem', 'surrealkv', 'rocksdb'];
+  List<String> backends = ['mem', 'surrealkv'];
   String out = '';
 }
 

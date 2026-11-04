@@ -133,8 +133,19 @@ void dotest() {
         if (fixtureVersion == version) continue; // locked this run, see above
 
         SurrealDB? surreal;
+        Directory? scratch;
         try {
-          surreal = await SurrealDB.connect(endpointFor(entry));
+          final legacy = _isLegacyFixture(fixtureVersion);
+          var target = entry;
+          if (legacy) {
+            scratch = Directory.systemTemp.createTempSync('surreal_compat_');
+            _copyDirectory(entry, scratch);
+            target = scratch;
+          }
+          surreal = await SurrealDB.connect(
+            endpointFor(target),
+            opts: legacy ? const Options(experimentalUpgradeFrom3X: true) : null,
+          );
           await surreal.use(db: compatDb, ns: compatNs);
           await verifyDatabase(surreal);
           checked++;
@@ -142,6 +153,7 @@ void dotest() {
           failures.add('version $fixtureVersion:\n$e\n$st');
         } finally {
           surreal?.dispose();
+          scratch?.deleteSync(recursive: true);
         }
       }
     }
@@ -153,4 +165,20 @@ void dotest() {
           'incompatible fixture(s) detected (${failures.length} failed, $checked ok):\n\n${failures.join('\n\n')}',
     );
   });
+}
+
+/// Whether a fixture directory was written by a SurrealDB 3.x release and so
+/// needs the one-way experimental upgrade to be opened by 4.0.
+bool _isLegacyFixture(String version) => version.startsWith('3.');
+
+void _copyDirectory(Directory source, Directory destination) {
+  for (final entry in source.listSync(recursive: true)) {
+    final relative = p.relative(entry.path, from: source.path);
+    final target = p.join(destination.path, relative);
+    if (entry is Directory) {
+      Directory(target).createSync(recursive: true);
+    } else if (entry is File) {
+      File(entry.path).copySync(target);
+    }
+  }
 }

@@ -7,25 +7,54 @@ edition = "2021"
 crate-type = ["cdylib", "staticlib"]
 
 [workspace.dependencies]
-surrealdb-core = { version = "=3.3.0" }
-surrealdb-types = { version = "=3.3.0" }
+# Everything the 4.0 default feature set enables except the wire-protocol
+# servers (graphql, gql, postgres, mysql), which an embedded engine never
+# serves. 3.x compiled all of these in unconditionally, so this keeps function
+# and index coverage identical to the 3.3 build.
+surrealdb-core = { version = "=4.0.0", default-features = false, features = [
+    "kv-mem",
+    "allocator",
+    "collate",
+    "geo",
+    "scram",
+    "text-diff",
+    "url",
+    "api",
+    "maintenance-tasks",
+    "files",
+    "search",
+    "encoding",
+    "regex-unicode",
+    "crypto-digest",
+    "crypto-password",
+    "html-sanitize",
+    "cjk-tokenizer",
+    "observability",
+    "vector-index",
+    "fulltext",
+    "egraph",
+    "shaped",
+] }
+surrealdb-types = { version = "=4.0.0" }
 
 [dependencies]
 flutter_rust_bridge = { version = "=2.12.0", features = ["log"] }
 tokio = { version = "1.47.1", features = ["rt", "sync", "time"] }
 surrealdb-types = { workspace = true }
-surrealdb-rpc = { version = "=3.3.0" }
-# The client-managed transaction hooks of RpcProtocol (get_tx / set_tx /
-# begin / commit / cancel) are typed on the datastore layer's Transaction,
-# which core re-exports only as pub(crate); depend on these crates directly
-# to name those types from outside core.
-surrealdb-kvs = { version = "=3.3.0" }
-surrealdb-datastore = { version = "=3.3.0" }
-# Used to rebuild the handful of RPC statement handlers that must honor a
-# client-managed transaction (see connect.rs).
-surrealdb-sql = { version = "=3.3.0" }
+surrealdb-rpc = { version = "=4.0.0" }
+# TransactionType is re-exported by core only crate-internally; depend on the
+# kvs crate directly to name it from outside core. (The Transaction type
+# itself became public as surrealdb_core::kvs::Transaction in 4.0.)
+surrealdb-kvs = { version = "=4.0.0" }
+# The statement handlers rebuilt in connect.rs assemble AST nodes by hand;
+# core keeps the expr crate private, so depend on it directly (this replaces
+# the 3.x surrealdb-sql dependency).
+surrealdb-expr = { version = "=4.0.0" }
 serde = { version = "1.0.219", features = ["derive"] }
-surrealdb-core = { workspace = true, features = ["kv-mem", "allocator"] }
+surrealdb-core = { workspace = true }
+# ConfigMap, to opt in to the experimental 3.x -> 4.0 SurrealKV upgrade
+# (see Options::experimental_upgrade_from_3x).
+surrealdb-cnf = { version = "=4.0.0" }
 channel = { version = "2.3.1", package = "async-channel" }
 anyhow = "1.0.98"
 serde_json = "1.0.142"
@@ -36,18 +65,15 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 lazy_static = "1.4.0"
 dashmap   = "6.1.0"
 
-[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
-surrealdb-core = { workspace = true, features = ["kv-rocksdb"] }
-
+# SurrealKV is the only on-disk engine in SurrealDB 4.0: RocksDB and IndxDB
+# were removed (a `rocksdb://` path now opens as SurrealKV upstream).
 [target.'cfg(any(target_os = "android", target_os = "windows", target_os = "linux", target_os = "macos", target_os = "ios"))'.dependencies]
 surrealdb-core = { workspace = true, features = ["kv-surrealkv"] }
 
-#wasm32-unknown-unknown
+#wasm32-unknown-unknown: SurrealKV over the Origin Private File System
+#(the browser engine IndxDB was removed in 4.0).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-surrealdb-core = { workspace = true, features = ["kv-indxdb"] }
-
-
-# [target.wasm32-unknown-unknown.dependencies]
+surrealdb-core = { workspace = true, features = ["kv-surrealkv"] }
 
 
 [lints.rust]
@@ -61,7 +87,7 @@ codegen-units = 1
 
 [profile.dev]
 # The engine spends its time inside surrealdb-core and friends; opt-level 1
-# codegen there measurably slows every query in debug builds (the 3.3 crate
+# codegen there measurably slows every query in debug builds (the crate
 # split amplifies this). Optimizing the hot crates keeps debug builds
 # debuggable (line tables only) without the query cost.
 opt-level = 1

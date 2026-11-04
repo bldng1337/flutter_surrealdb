@@ -55,9 +55,7 @@ Future<void> main() async {
 
 ## Sharing a database across isolates
 
-A file-backed database (`surrealkv://…`, `rocksdb://…`) holds a file lock while
-it is open, so a second `SurrealDB.connect` to the same path — for example from
-a background service isolate — fails while your main client is running.
+A file-backed database holds a file lock while it is open, so a second `SurrealDB.connect` to the same path — for example from a background service isolate — fails while your main client is running.
 
 Pass the same `shareTag` to opt into a process-wide connection: every client
 (within the same process, from any isolate) that connects with that tag attaches
