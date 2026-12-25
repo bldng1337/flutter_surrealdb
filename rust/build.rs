@@ -21,4 +21,11 @@ fn main() {
     );
 
     println!("cargo:rustc-env=SURREALDB_VERSION={}", version);
+
+    // Merges identical functions, as MSVC does by default, and compresses the
+    // relocation tables, which needs Android 6 (API 23).
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        println!("cargo:rustc-cdylib-link-arg=-Wl,--icf=all");
+        println!("cargo:rustc-cdylib-link-arg=-Wl,--pack-dyn-relocs=android");
+    }
 }

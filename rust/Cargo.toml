@@ -7,54 +7,40 @@ edition = "2021"
 crate-type = ["cdylib", "staticlib"]
 
 [workspace.dependencies]
-# Everything the 4.0 default feature set enables except the wire-protocol
-# servers (graphql, gql, postgres, mysql), which an embedded engine never
-# serves. 3.x compiled all of these in unconditionally, so this keeps function
-# and index coverage identical to the 3.3 build.
-surrealdb-core = { version = "=4.0.0", default-features = false, features = [
+# Only what an embedded app database needs. Everything left out still parses,
+# and using it fails with an error naming the missing feature: crypto::*,
+# geo::* operations, encoding::*, file::*, parse::url::*, api::*, HTML
+# sanitizing, collated ordering, HNSW indexes, CJK segmentation and SCRAM.
+# `maintenance-tasks` compacts the full-text index and has to stay.
+surrealdb-core = { version = "=4.1.5", default-features = false, features = [
     "kv-mem",
     "allocator",
-    "collate",
-    "geo",
-    "scram",
     "text-diff",
-    "url",
-    "api",
     "maintenance-tasks",
-    "files",
     "search",
-    "encoding",
     "regex-unicode",
-    "crypto-digest",
-    "crypto-password",
-    "html-sanitize",
-    "cjk-tokenizer",
-    "observability",
-    "vector-index",
     "fulltext",
-    "egraph",
-    "shaped",
 ] }
-surrealdb-types = { version = "=4.0.0" }
+surrealdb-types = { version = "=4.1.5" }
 
 [dependencies]
 flutter_rust_bridge = { version = "=2.12.0", features = ["log"] }
 tokio = { version = "1.47.1", features = ["rt", "sync", "time"] }
 surrealdb-types = { workspace = true }
-surrealdb-rpc = { version = "=4.0.0" }
+surrealdb-rpc = { version = "=4.1.5" }
 # TransactionType is re-exported by core only crate-internally; depend on the
 # kvs crate directly to name it from outside core. (The Transaction type
 # itself became public as surrealdb_core::kvs::Transaction in 4.0.)
-surrealdb-kvs = { version = "=4.0.0" }
+surrealdb-kvs = { version = "=4.1.5" }
 # The statement handlers rebuilt in connect.rs assemble AST nodes by hand;
 # core keeps the expr crate private, so depend on it directly (this replaces
 # the 3.x surrealdb-sql dependency).
-surrealdb-expr = { version = "=4.0.0" }
+surrealdb-expr = { version = "=4.1.5" }
 serde = { version = "1.0.219", features = ["derive"] }
 surrealdb-core = { workspace = true }
 # ConfigMap, to opt in to the experimental 3.x -> 4.0 SurrealKV upgrade
 # (see Options::experimental_upgrade_from_3x).
-surrealdb-cnf = { version = "=4.0.0" }
+surrealdb-cnf = { version = "=4.1.5" }
 channel = { version = "2.3.1", package = "async-channel" }
 anyhow = "1.0.98"
 serde_json = "1.0.142"
@@ -84,6 +70,11 @@ opt-level = 3
 strip = true
 lto = true
 codegen-units = 1
+
+# Most of the binary is this one crate, and it is mostly cold: the row codecs
+# and the storage engine live in the other crates, which stay at opt-level 3.
+[profile.release.package.surrealdb-core]
+opt-level = "s"
 
 [profile.dev]
 # The engine spends its time inside surrealdb-core and friends; opt-level 1

@@ -492,6 +492,13 @@ impl Drop for SurrealFlutterEngine {
     }
 }
 
+/// The engine sizes these for a server: a memtable of up to several GiB,
+/// allocated up front, and a block cache of half the system's memory. The
+/// datastore path can still override them, e.g.
+/// `surrealkv://data?max_memtable_size=134217728`.
+const MAX_MEMTABLE_SIZE: &str = "33554432";
+const BLOCK_CACHE_CAPACITY: &str = "67108864";
+
 /// Opens a new private connection. The endpoint is parsed by the datastore
 /// builder; [canonical] is its normalized form for share-tag bookkeeping.
 async fn build_connection(
@@ -506,6 +513,9 @@ async fn build_connection(
 
     let (notify_tx, notify_rx) = channel::unbounded();
     let mut builder = Datastore::builder().with_notify(notify_tx);
+    let mut config = surrealdb_cnf::ConfigMap::empty()
+        .with_key_value("surrealkv_max_memtable_size", MAX_MEMTABLE_SIZE)
+        .with_key_value("surrealkv_block_cache_capacity", BLOCK_CACHE_CAPACITY);
 
     if let Some(opts) = &opts {
         builder = builder.with_capabilities(
@@ -519,12 +529,10 @@ async fn build_connection(
         builder =
             builder.with_query_timeout(opts.query_timeout.map(|t| Duration::from_millis(t.into())));
         if opts.experimental_upgrade_from_3x.unwrap_or(false) {
-            builder = builder.with_config(
-                surrealdb_cnf::ConfigMap::empty()
-                    .with_key_value("experimental_upgrade_from_3x", "true"),
-            );
+            config = config.with_key_value("experimental_upgrade_from_3x", "true");
         }
     }
+    builder = builder.with_config(config);
 
     let kvs = builder.build_with_path(endpoint).await?;
 

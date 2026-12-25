@@ -42,18 +42,6 @@ lazy_static! {
     pub(crate) static ref SHARED_CONNECT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::new(());
 }
 
-/// A live query created by a session. The namespace and database names are
-/// snapshotted when the query is created so it can be killed later without
-/// re-locking the session, which could deadlock against session mutations
-/// already holding the lock (e.g. `invalidate` triggers cleanup while holding
-/// a write lock).
-#[derive(Clone)]
-pub(crate) struct TrackedLiveQuery {
-    pub session: Uuid,
-    pub ns: Option<String>,
-    pub db: Option<String>,
-}
-
 /// Fans live query notifications out to one channel per subscriber.
 ///
 /// The datastore notification receiver (`async_channel`) is a competing
@@ -91,8 +79,9 @@ pub(crate) struct SurrealFlutterConnection {
     pub sessions: HashMap<Uuid, Arc<RwLock<Session>>>,
     /// Fans datastore notifications out to the engines attached here.
     pub notifications: Arc<NotificationHub>,
-    /// Live queries created through this connection, keyed by live query id.
-    pub live_queries: DashMap<Uuid, TrackedLiveQuery>,
+    /// The session that created each live query of this connection, keyed by
+    /// live query id.
+    pub live_queries: DashMap<Uuid, Uuid>,
     /// Client-managed transactions opened through `begin`, keyed by
     /// transaction id. Statements join one by naming its id on the call.
     pub txns: DashMap<Uuid, Arc<Transaction>>,
@@ -116,15 +105,14 @@ impl SurrealFlutterConnection {
     /// datastore. This deliberately bypasses the RPC layer: `cleanup_lqs` can
     /// be invoked while the session is write-locked, and re-entering the RPC
     /// path would deadlock trying to read that same session.
-    async fn kill_live_queries(&self, queries: Vec<(Uuid, TrackedLiveQuery)>) {
-        for (lqid, tracked) in queries {
-            let mut session = Session::default().with_rt(true);
-            if let Some(ns) = &tracked.ns {
-                session = session.with_ns(ns);
-            }
-            if let Some(db) = &tracked.db {
-                session = session.with_db(db);
-            }
+    async fn kill_live_queries(&self, queries: Vec<Uuid>) {
+        // KILL finds the query by its id but is refused without a selected
+        // namespace and database, so any name does.
+        let session = Session::default()
+            .with_rt(true)
+            .with_ns("unused")
+            .with_db("unused");
+        for lqid in queries {
             // A Uuid always renders in its hyphenated hexadecimal form, so
             // this text query cannot be injected with SurrealQL.
             let kill = format!("KILL u'{lqid}'");
@@ -181,17 +169,10 @@ impl RpcProtocol for SurrealFlutterConnection {
         &self,
         lqid: &Uuid,
         session_id: Uuid,
-        namespace: Option<String>,
-        database: Option<String>,
+        _namespace: Option<String>,
+        _database: Option<String>,
     ) {
-        self.live_queries.insert(
-            *lqid,
-            TrackedLiveQuery {
-                session: session_id,
-                ns: namespace,
-                db: database,
-            },
-        );
+        self.live_queries.insert(*lqid, session_id);
     }
 
     /// Kills all live queries belonging to [session_id].
@@ -199,10 +180,10 @@ impl RpcProtocol for SurrealFlutterConnection {
         let queries = self
             .live_queries
             .iter()
-            .filter(|entry| entry.value().session == *session_id)
-            .map(|entry| (*entry.key(), entry.value().clone()))
+            .filter(|entry| entry.value() == session_id)
+            .map(|entry| *entry.key())
             .collect::<Vec<_>>();
-        for (lqid, _) in &queries {
+        for lqid in &queries {
             self.live_queries.remove(lqid);
         }
         self.kill_live_queries(queries).await;
@@ -213,7 +194,7 @@ impl RpcProtocol for SurrealFlutterConnection {
         let queries = self
             .live_queries
             .iter()
-            .map(|entry| (*entry.key(), entry.value().clone()))
+            .map(|entry| *entry.key())
             .collect::<Vec<_>>();
         self.live_queries.clear();
         self.kill_live_queries(queries).await;
@@ -261,7 +242,7 @@ impl RpcProtocol for SurrealFlutterConnection {
             .await
             .map_err(types_error_from_anyhow)?;
         let id = Uuid::new_v4();
-        self.txns.insert(id, Arc::new(tx));
+        self.txns.insert(id, tx);
         self.txn_sessions.insert(id, session_id);
         Ok(DbResult::Other(Value::Uuid(id.into())))
     }
@@ -319,7 +300,7 @@ impl RpcProtocol for SurrealFlutterConnection {
     // Statement methods that must honor a transaction
     // ------------------------------
 
-    // SurrealDB 4.0.0's own RPC handlers for `update`, `patch`, `relate` and
+    // SurrealDB 4.1.5's own RPC handlers for `update`, `patch`, `relate` and
     // `run` take the transaction argument but ignore it (unchanged from
     // 3.3.0): they execute through `Datastore::process`, which runs outside
     // every client-managed transaction, so a statement sent inside an
